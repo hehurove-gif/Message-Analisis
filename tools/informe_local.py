@@ -137,8 +137,8 @@ def generar(a):
     md = [f"# Informe «{etiqueta}» — {meta['fecha']}", '',
           f"- Código: `{meta['commit']}` · léxico `{meta['huella_lexico']}` · configuración `{meta['huella_config']}`",
           f"- Archivos analizados: {len(outs)} de {len(files)} (índices como `$archivos[N]`)",
-          ('- Solo números, ningún texto de mensajes. CONTIENE nombres de participantes: archivo local, no lo subas al repo ni lo compartas.'
-           if nombres_por_archivo else '- Solo números: ningún nombre de archivo, de persona ni texto de mensajes. A = primer autor de cada archivo.'), '',
+          ('- Sin mensajes completos; el léxico incluye palabras, frases cortas y emojis que coincidieron con las reglas. CONTIENE nombres de participantes: archivo local, no lo subas al repo ni lo compartas.'
+           if nombres_por_archivo else '- Sin nombres de archivo ni de persona y sin mensajes completos; el léxico incluye palabras, frases cortas y emojis que coincidieron con las reglas. A = primer autor de cada archivo.'), '',
           '## Tabla comparativa (% de A; B = resto)', '', '```text', tabla(filas), '```', '', *trozos]
     os.makedirs(sal, exist_ok=True)
     if vistos:

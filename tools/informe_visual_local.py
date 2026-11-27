@@ -11,7 +11,9 @@ r"""Informe VISUAL (una página HTML con scroll) a partir de la "foto" .json de 
   propios (sin librerías de gráficas).
 - Contiene los NOMBRES de los participantes si el informe se generó con nombres (por defecto): archivo privado.
   Nunca contiene texto de mensajes. No se lee ni se escribe dentro del repositorio.
-- Solo describe: no interpreta interés, cercanía ni reciprocidad."""
+- Dos categorías: NÚMEROS (se reproducen con una regla visible) y CONTEXTO (coincidencias de reglas, presentadas como
+  etiquetas «posible …»). Contexto muestra, plegadas, las palabras o frases cortas que activaron cada etiqueta.
+- No afirma interés, cercanía ni reciprocidad."""
 import argparse
 import html
 import json
@@ -95,6 +97,22 @@ def corto(nombre, n=26):
 
 def chip(texto, tipo=''):
     return f'<span class="chip {tipo}">{E(str(texto))}</span>'
+
+
+# Una etiqueta describe lo que el TEXTO podría expresar; no afirma qué sintió ni qué quiso decir la persona.
+ETIQUETAS = {'afecto_explicito': 'Posible expresión de afecto', 'apodo_carinoso': 'Posible apodo cariñoso',
+             'cumplido': 'Posible cumplido', 'apoyo': 'Posible apoyo', 'disculpa': 'Posible disculpa',
+             'gratitud': 'Posible agradecimiento', 'propuesta_de_verse': 'Posible propuesta de verse',
+             'conflicto': 'Posible señal de conflicto', 'declaracion_romantica': 'Posible declaración romántica',
+             'vida_sentimental': 'Posible mención de vida sentimental', 'risa_texto': 'Risa escrita',
+             'emoji_afectivo': 'Emojis: posible afecto', 'emoji_risa': 'Emojis: posible risa',
+             'emoji_tristeza': 'Emojis: posible tristeza', 'emoji_enojo': 'Emojis: posible enojo',
+             'emoji_posible_ironia': 'Emojis: posible ironía', 'emoji_base': 'Emojis de uso común',
+             'emoji_otro': 'Otros emojis'}
+
+
+def etiqueta_categoria(c):
+    return ETIQUETAS.get(c) or f'Posible: {c.replace("_", " ")}'
 
 
 def etiqueta_chip(e):
@@ -486,13 +504,13 @@ def s_lexico(o, cx):
             neg = d.get('negadas', {})
             aparte = ' · '.join(f"{k} {neg_a}/{neg_b}" for k, neg_a, neg_b in (('negadas', d['negadas']['A']['mensajes_con_evento'], d['negadas']['B']['mensajes_con_evento']),
                                                                                    ('preguntas', d['preguntas']['A']['mensajes_con_evento'], d['preguntas']['B']['mensajes_con_evento'])) if neg_a or neg_b)
-            out.append(f'<tr><td class="whitespace-nowrap"><div class="text-sm">{E(c.replace("_", " "))}</div><div class="mute" style="font-size:.7rem">{E(d["clase_provisional"].replace("_", " "))}</div></td>'
+            out.append(f'<tr><td class="whitespace-nowrap"><div class="text-sm">{E(etiqueta_categoria(c))}</div><div class="mute" style="font-size:.7rem">{E(d["clase_provisional"].replace("_", " "))}</div></td>'
                        f'<td style="min-width:11rem">{barra}</td><td class="text-xs whitespace-nowrap">{e["A"]["por_100_mensajes"]:g} / {e["B"]["por_100_mensajes"]:g}</td>'
                        f'<td class="text-xs whitespace-nowrap">{amp}</td><td>{etiqueta_chip(d["robustez_indicadores"])}</td>'
                        f'<td class="text-xs mute">{E(aparte)}</td></tr>')
         return ''.join(out)
 
-    head = '<thead><tr><th>Categoría</th><th>Mensajes con evento (estricta)</th><th>Por 100 msj</th><th>Amplia</th><th>Robustez</th><th>Aparte</th></tr></thead>'
+    head = '<thead><tr><th>Etiqueta</th><th>Mensajes con coincidencia (estricta)</th><th>Por 100 msj</th><th>Amplia</th><th>Robustez</th><th>Aparte</th></tr></thead>'
     t1 = f'<div class="overflow-x-auto"><table class="t">{head}<tbody>{filas(orden)}</tbody></table></div>'
     t2 = f'<details class="mt-3"><summary>Emojis por categoría ({len(emo)})</summary><div class="overflow-x-auto mt-1"><table class="t">{head}<tbody>{filas(emo)}</tbody></table></div></details>' if emo else ''
     exp = ''
@@ -500,14 +518,14 @@ def s_lexico(o, cx):
         if c.startswith('emoji'):
             continue
         top = list(ex.items())[:8]
-        exp += f'<div class="mb-1.5"><span class="text-sm">{E(c.replace("_", " "))}</span> ' + ' '.join(f'<span class="chip">{E(x)} <b class="ca">{v["A"]}</b>/<b class="cb">{v["B"]}</b></span>' for x, v in top) + '</div>'
-    exp = f'<details class="mt-3"><summary>Expresiones más frecuentes (mensajes A/B)</summary><div class="mt-2">{exp}</div></details>' if exp else ''
+        exp += f'<div class="mb-1.5"><span class="text-sm">{E(etiqueta_categoria(c))}</span> ' + ' '.join(f'<span class="chip">{E(x)} <b class="ca">{v["A"]}</b>/<b class="cb">{v["B"]}</b></span>' for x, v in top) + '</div>'
+    exp = f'<details class="mt-3"><summary>Palabras o frases que activaron cada etiqueta (mensajes A/B)</summary><div class="mt-2"><div class="text-xs mute mb-2">Son fragmentos cortos del chat. Una coincidencia no confirma el sentido: puede ser broma, cita, ironía o hablar de otra persona.</div>{exp}</div></details>' if exp else ''
     dis = lx.get('descartes_por_regla')
     ds = f'<details class="mt-2"><summary>Coincidencias descartadas por excepción</summary><div class="text-xs mute mt-1">{E(", ".join(f"{k} {v}" for k, v in dis.items()))}</div></details>' if dis else ''
     bs = f'{cx.a()}: {num(bt[0], 0)} mensajes de texto · {cx.b()}: {num(bt[1], 0)}'
-    return card('Léxico: conteo bruto de coincidencias',
+    return card('Posibles señales en el texto',
                 f'<div class="text-xs mb-2">{cx.leyenda()} <span class="mute">· la marca vertical es el % de mensajes de texto de {cx.a()} ({pct(ref)}): si las barras coinciden con la marca, el reparto del evento es el esperado por participación. Base: {bs}.</span></div>'
-                f'{t1}{t2}{exp}{ds}<div class="mt-2 text-xs mute">Estricta = reglas no ambiguas, forma afirmativa; amplia = además las ambiguas. «Por 100 msj» = A / B. Un evento es un dato sobre el texto, no sobre la persona ni la relación. {E(lx.get("nota", ""))}</div>')
+                f'{t1}{t2}{exp}{ds}<div class="mt-2 text-xs mute">Estricta = reglas no ambiguas, forma afirmativa; amplia = además las ambiguas. «Por 100 msj» = A / B. Una coincidencia es un dato sobre el texto; no confirma lo que sintió la persona ni cómo es la relación. {E(lx.get("nota", ""))}</div>')
 
 
 def s_lexico_serie(o, cx):
@@ -527,15 +545,15 @@ def s_lexico_serie(o, cx):
         dom = d['dominante']
         domt = dom if dom in ('mixto', 'insuficiente', None) else cx.n[dom]
         sg = d['sensibilidad_granularidad']
-        cards += (f'<div class="rounded-xl p-3" style="border:1px solid var(--line)"><div class="flex justify-between items-center gap-2 flex-wrap"><span class="text-sm font-medium">{E(c.replace("_", " "))}</span>'
+        cards += (f'<div class="rounded-xl p-3" style="border:1px solid var(--line)"><div class="flex justify-between items-center gap-2 flex-wrap"><span class="text-sm font-medium">{E(etiqueta_categoria(c))}</span>'
                   f'{etiqueta_chip(sg["etiqueta"])}</div>'
                   f'{lineas(keys, [(cx.n["A"], "a", a), (cx.n["B"], "b", b)], ymin=0, fmt=lambda v: num(v), small=True, w=360, h=120)}'
                   f'<div class="text-xs mute">lidera: {E(corto(cx.n["A"], 14))} {d["lidera"]["A"]} · {E(corto(cx.n["B"], 14))} {d["lidera"]["B"]} de {d["periodos_validos"]} periodos → <b>{E(corto(domt, 20))}</b></div></div>')
     ocultas = [c for c in ls['por_categoria'] if ls['por_categoria'][c]['periodos_validos'] < 3 and not c.startswith('emoji')]
     if not cards:
-        return card('Léxico por periodo', f'<div class="text-sm mute">Ninguna categoría tiene al menos 3 periodos con ≥ {ls["min_eventos_periodo"]} eventos.</div>')
-    oc = f'<div class="mt-2 text-xs mute">Sin gráfica (menos de 3 periodos válidos): {E(", ".join(c.replace("_", " ") for c in ocultas))}.</div>' if ocultas else ''
-    return card('Léxico por periodo', f'<div class="text-xs mb-2">{cx.leyenda()} <span class="mute">· mensajes con evento (estricta) por 100 mensajes de texto, por {"mes" if ls["granularidad"] == "month" else "semana"}; '
+        return card('Posibles señales por periodo', f'<div class="text-sm mute">Ninguna categoría tiene al menos 3 periodos con ≥ {ls["min_eventos_periodo"]} eventos.</div>')
+    oc = f'<div class="mt-2 text-xs mute">Sin gráfica (menos de 3 periodos válidos): {E(", ".join(etiqueta_categoria(c) for c in ocultas))}.</div>' if ocultas else ''
+    return card('Posibles señales por periodo', f'<div class="text-xs mb-2">{cx.leyenda()} <span class="mute">· mensajes con evento (estricta) por 100 mensajes de texto, por {"mes" if ls["granularidad"] == "month" else "semana"}; '
                 f'se omiten los periodos con menos de {ls["min_eventos_periodo"]} eventos entre ambos.</span></div><div class="grid md:grid-cols-2 xl:grid-cols-3 gap-3">{cards}</div>{oc}'
                 f'<div class="mt-2 text-xs mute">«Lidera» cuenta los periodos válidos en que alguien supera al otro por ≥ 25 %. Líder dominante: ≥ 75 % de los periodos válidos. Una etiqueta «sensible a granularidad» no se toma como patrón. {E(ls["nota"])}</div>')
 
@@ -578,18 +596,42 @@ def seccion_chat(i, d):
     head = (f'<div class="card"><div class="flex flex-wrap items-baseline justify-between gap-2"><h2 style="font-size:1.35rem">Chat {i}: {quien}</h2>'
             f'<div class="flex gap-1.5 flex-wrap">{chip(o["importacion"], "ok" if o["importacion"] == "accepted" else "warn")}{chip("calidad: " + o["estado_calidad"].replace("_", " "), "ok" if o["estado_calidad"].startswith("sin") else "warn")}</div></div>'
             f'<div class="text-sm mute mt-1">{E(desde)} → {E(hasta)} · {tot:,} mensajes · {d["kb"]} KB</div></div>')
-    partes = [s_participacion(o, cx), s_evolucion(o, cx), s_respuesta(o, cx), s_habitos(o, cx), s_estilo(o, cx), s_ritmo(o, cx), s_saludos(o, cx),
-              s_lexico(o, cx), s_lexico_serie(o, cx), s_correspondencia(o, cx)]
-    ids = ['participacion', 'evolucion', 'respuesta', 'habitos', 'estilo', 'ritmo', 'saludos', 'lexico', 'lexico-serie', 'correspondencia']
     cuerpo = ''
-    for pid, p in zip(ids, partes):
-        if p:
-            cuerpo += p.replace('<section class="card"', f'<section id="c{i}-{pid}" class="card"', 1)
+    for clave, titulo, explicacion in CATEGORIAS:
+        grupo = ''
+        for pid, _, fn in SECCIONES[clave]:
+            p = fn(o, cx)
+            if p:
+                grupo += p.replace('<section class="card"', f'<section id="c{i}-{pid}" class="card"', 1)
+        if grupo:
+            cuerpo += (f'<div id="c{i}-{clave}" class="card" style="border-left:5px solid var(--ink)"><h2 style="font-size:1.25rem">{titulo}</h2>'
+                       f'<div class="text-sm mute">{explicacion}</div></div>{grupo}')
     return f'<div id="c{i}" class="space-y-5 mb-14">{head}{cuerpo}</div>'
 
 
-SECCIONES = [('participacion', 'Participación'), ('evolucion', 'Evolución'), ('respuesta', 'Tiempo de respuesta'), ('habitos', 'Hábitos horarios'), ('estilo', 'Estilo'),
-             ('ritmo', 'Ritmo'), ('saludos', 'Saludos'), ('lexico', 'Léxico'), ('lexico-serie', 'Léxico por periodo'), ('correspondencia', 'Correspondencia')]
+CATEGORIAS = [
+    ('numeros', 'Números', 'Conteos y tiempos que se reproducen con una regla visible. Algunas reglas son decisiones del proyecto '
+                           '(corte de sesión, hora en que empieza el día, umbral de palabras).'),
+    ('contexto', 'Contexto · información extra', 'Coincidencias de reglas sobre el texto, como etiquetas «posible …». Son pistas para revisar, '
+                                                'no conclusiones. No usa inteligencia artificial.')]
+SECCIONES = {
+    'numeros': [('participacion', 'Participación', s_participacion), ('evolucion', 'Evolución', s_evolucion),
+                ('respuesta', 'Tiempo de respuesta', s_respuesta), ('habitos', 'Hábitos horarios', s_habitos), ('estilo', 'Estilo', s_estilo),
+                ('ritmo', 'Ritmo', s_ritmo), ('correspondencia', 'Correspondencia', s_correspondencia)],
+    'contexto': [('saludos', 'Saludos', s_saludos), ('lexico', 'Posibles señales', s_lexico),
+                 ('lexico-serie', 'Señales por periodo', s_lexico_serie)]}
+
+
+def indice(i, cuerpo):
+    """Índice lateral de un chat, agrupado por categoría; solo enlaza lo que sí se generó."""
+    out = f'<a href="#c{i}">Chat {i}</a>'
+    for clave, titulo, _ in CATEGORIAS:
+        if f'id="c{i}-{clave}"' not in cuerpo:
+            continue
+        out += f'<a href="#c{i}-{clave}" style="padding-left:1rem;font-weight:600">{titulo.split(" ·")[0]}</a>'
+        out += ''.join(f'<a href="#c{i}-{k}" style="padding-left:1.8rem;font-size:.78rem">{E(t)}</a>'
+                       for k, t, _ in SECCIONES[clave] if f'id="c{i}-{k}"' in cuerpo)
+    return out
 
 
 def resumen_general(archivos):
@@ -616,7 +658,8 @@ def resumen_general(archivos):
 def como_leer():
     return card('Cómo leer este informe', '''<ul class="text-sm space-y-1.5 list-disc pl-5">
 <li><span class="ca">Azul</span> es la primera persona del chat y <span class="cb">naranja</span> la segunda (el orden es solo el de aparición en el archivo exportado).</li>
-<li>Todo son <b>conteos y proporciones observables</b>. Nada de esto afirma interés, cercanía, afecto ni intención: son datos para revisar con tu propio criterio.</li>
+<li><b>Números</b>: conteos y tiempos que se reproducen con una regla visible.</li>
+<li><b>Contexto</b>: etiquetas «posible …» obtenidas con reglas sobre el texto. Pueden fallar o dejar cosas fuera; no afirman interés, cercanía, afecto ni intención.</li>
 <li><b>Estricta / amplia</b>: la estricta usa solo reglas no ambiguas; la amplia suma las ambiguas (p. ej. «perdón», «nos vemos mañana»). Si cambian mucho, la categoría es <i>sensible a indicadores</i>.</li>
 <li><b>Robusto / sensible a granularidad</b>: se repite el cálculo por mes y por semana; si el resultado no coincide, no se toma como patrón.</li>
 <li><b>Datos insuficientes</b>: con pocos eventos o periodos, la cifra se muestra pero no se interpreta.</li>
@@ -629,8 +672,7 @@ def render(foto):
     ids = sorted(archivos, key=int)
     cuerpos = {i: seccion_chat(i, archivos[i]) for i in ids}
     cuerpo = ''.join(cuerpos.values())
-    nav = ''.join(f'<a href="#c{i}">Chat {i}</a>' + ''.join(f'<a href="#c{i}-{k}" style="padding-left:1.4rem;font-size:.78rem">{E(t)}</a>'
-                  for k, t in SECCIONES if f'id="c{i}-{k}"' in cuerpos[i]) for i in ids)
+    nav = ''.join(indice(i, cuerpos[i]) for i in ids)
     titulo = f'Informe «{meta.get("etiqueta", "")}» · {meta.get("fecha", "")}'
     priv = any(archivos[i]['out'].get('nombres') for i in ids)
     aviso = ('<div class="card" style="border-color:var(--warn)"><span class="text-sm">Este informe contiene nombres de personas. Es un archivo privado: no lo subas ni lo compartas.</span></div>' if priv else '')
@@ -644,7 +686,7 @@ def render(foto):
 <div class="max-w-7xl mx-auto px-4 py-6 lg:grid lg:grid-cols-[13rem_1fr] lg:gap-8">
 <aside class="hidden lg:block"><nav class="sticky top-16 max-h-[calc(100vh-5rem)] overflow-y-auto"><a href="#resumen">Resumen</a><a href="#leer">Cómo leer</a>{nav}</nav></aside>
 <main class="space-y-5 min-w-0">{aviso}{resumen_general(archivos)}{como_leer()}{cuerpo}
-<footer class="text-xs mute pb-10">Observaciones descriptivas: no interpretan interés, cercanía ni reciprocidad. Generado localmente; ningún dato sale de tu computadora.</footer></main></div></body></html>'''
+<footer class="text-xs mute pb-10">Observaciones descriptivas: no afirman interés, cercanía ni reciprocidad. Generado localmente; ningún dato sale de tu computadora.</footer></main></div></body></html>'''
 
 
 def main(argv=None):

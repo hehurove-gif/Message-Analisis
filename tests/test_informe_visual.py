@@ -50,7 +50,7 @@ def test_desde_json_y_formato_antiguo(tmp_path, capsys):
     iv.main([str(viejo)])
     capsys.readouterr()
     h = (tmp_path / 'viejo.html').read_text(encoding='utf-8')
-    assert 'A × B' in h and 'Léxico por periodo' not in h
+    assert 'A × B' in h and 'Posibles señales por periodo' not in h
 
 
 def test_chat_no_analizado_y_privacidad(tmp_path):
@@ -97,3 +97,31 @@ def test_rotulos_de_cierres_y_dias(tmp_path, capsys):
     h = next(p for p in inf.iterdir() if p.suffix == '.html').read_text(encoding='utf-8')
     assert 'último mensaje de cada sesión' in h and 'sin respuesta</div>' not in h
     assert 'Días de calendario con mensajes' in h and 'Mayor tramo sin ningún mensaje' in h
+
+
+def test_numeros_y_contexto_separados(tmp_path, capsys):
+    d, j, inf = hacer(tmp_path, ['--html'])
+    capsys.readouterr()
+    h = next(p for p in inf.iterdir() if p.suffix == '.html').read_text(encoding='utf-8')
+    pos = [h.index(f'<section id="c0-{k}"') for k in ('participacion', 'respuesta', 'correspondencia')]
+    corte = h.index('<div id="c0-contexto"')
+    assert h.index('<div id="c0-numeros"') < min(pos) and max(pos) < corte
+    assert corte < h.index('<section id="c0-saludos"') and corte < h.index('<section id="c0-lexico"')
+    assert 'href="#c0-numeros"' in h and 'href="#c0-contexto"' in h
+
+
+def test_etiquetas_son_posibles_no_afirmaciones(tmp_path, capsys):
+    d, j, inf = hacer(tmp_path, ['--html'])
+    capsys.readouterr()
+    h = next(p for p in inf.iterdir() if p.suffix == '.html').read_text(encoding='utf-8')
+    assert 'Posible expresión de afecto' in h and 'afecto explicito' not in h
+    assert 'Palabras o frases que activaron cada etiqueta' in h and 'buenos dias, mi amor secreto' not in h
+    assert iv.etiqueta_categoria('categoria_nueva') == 'Posible: categoria nueva'
+
+
+def test_todas_las_categorias_del_lexico_tienen_etiqueta():
+    import yaml
+    ruta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(iv.__file__))), 'lexicon', 'es_mx.yaml')
+    with open(ruta, encoding='utf-8') as f:
+        cats = {r['categoria'] for r in yaml.safe_load(f)['reglas']} | {'emoji_otro'}
+    assert cats <= set(iv.ETIQUETAS)
