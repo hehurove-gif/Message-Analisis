@@ -73,7 +73,10 @@ def pct(x, d=0):
 def num(x, d=1):
     if x is None:
         return '—'
-    return f'{x:,.{d}f}'.rstrip('0').rstrip('.') if isinstance(x, float) else f'{x:,}'
+    if not isinstance(x, float):
+        return f'{x:,}'
+    s = f'{x:,.{d}f}'
+    return s.rstrip('0').rstrip('.') if '.' in s else s      # sin decimales no se quitan ceros: 3,540 no es 3,54
 
 
 def minutos(m):
@@ -176,12 +179,14 @@ def ejes_x(periodos, x0, x1, y, w_step, cada=None):
     return ''.join(out)
 
 
-def barras_apiladas(periodos, a_vals, b_vals, marcas=None, w=760, h=210, fmt=num):
+def barras_apiladas(periodos, a_vals, b_vals, marcas=None, w=760, h=210, fmt=num, totales=None):
     """Barras apiladas A/B por periodo. marcas[i] in {None,'parcial','pausa'}."""
     if not periodos:
         return ''
     l, r, t, bt = 44, 8, 8, 24
     tot = [(x or 0) + (y or 0) for x, y in zip(a_vals, b_vals)]
+    if totales:
+        tot = [max(t_, n or 0) for t_, n in zip(tot, totales)]
     lo, hi = _escala(tot, 0)
     pw = (w - l - r) / len(periodos)
     bw = max(1.5, pw * .72)
@@ -195,8 +200,12 @@ def barras_apiladas(periodos, a_vals, b_vals, marcas=None, w=760, h=210, fmt=num
         va, vb = a_vals[i] or 0, b_vals[i] or 0
         op = '.45' if marcas and marcas[i] == 'parcial' else '1'
         tip = f'{periodo_corto(p)}: A {num(va, 0)} · B {num(vb, 0)}' + (f' ({marcas[i]})' if marcas and marcas[i] else '')
-        out.append(f'<g opacity="{op}"><title>{E(tip)}</title><rect class="fa" x="{x:.1f}" y="{Y(va):.1f}" width="{bw:.1f}" height="{max(0, Y(0) - Y(va)):.1f}"/>'
-                   f'<rect class="fb" x="{x:.1f}" y="{Y(va + vb):.1f}" width="{bw:.1f}" height="{max(0, Y(va) - Y(va + vb)):.1f}"/></g>')
+        if a_vals[i] is None and totales and totales[i]:          # hay mensajes pero muy pocos para repartir: gris, no 0
+            tip = f'{periodo_corto(p)}: {num(totales[i], 0)} mensajes en total (muy pocos para calcular el reparto)'
+            out.append(f'<g opacity="{op}"><title>{E(tip)}</title><rect class="fy" x="{x:.1f}" y="{Y(totales[i]):.1f}" width="{bw:.1f}" height="{max(1, Y(0) - Y(totales[i])):.1f}"/></g>')
+        else:
+            out.append(f'<g opacity="{op}"><title>{E(tip)}</title><rect class="fa" x="{x:.1f}" y="{Y(va):.1f}" width="{bw:.1f}" height="{max(0, Y(0) - Y(va)):.1f}"/>'
+                       f'<rect class="fb" x="{x:.1f}" y="{Y(va + vb):.1f}" width="{bw:.1f}" height="{max(0, Y(va) - Y(va + vb)):.1f}"/></g>')
         if marcas and marcas[i] == 'pausa':
             out.append(f'<rect x="{l + i * pw:.1f}" y="{t}" width="{pw:.1f}" height="{h - t - bt}" fill="currentColor" opacity=".06"/>')
     out.append(ejes_x(periodos, l, w - r, h - 8, pw))
@@ -273,6 +282,24 @@ def horas_chart(por_hora_a, por_hora_b, w=760, h=170):
     return ''.join(out)
 
 
+CORTES_LATENCIA = [('mismo_minuto', 'mismo minuto', 1), ('hasta_1_min', 'hasta 1 min', .85), ('hasta_5_min', '+1 a 5 min', .7),
+                   ('hasta_15_min', '+5 a 15 min', .55), ('hasta_60_min', '+15 a 60 min', .4)]
+
+
+def tramos_latencia(distribucion):
+    """La distribución del JSON es ACUMULADA (<= cada corte). Devuelve tramos que no se solapan y suman 1."""
+    partes, previo = [], 0
+    for clave, nombre, op in CORTES_LATENCIA:
+        v = distribucion.get(clave)
+        if v is None:
+            continue
+        partes.append((nombre, max(0, v - previo), op))
+        previo = max(previo, v)
+    if partes:
+        partes.append(('> 60 min', max(0, 1 - previo), .2))
+    return partes
+
+
 def apilada_h(partes, color='--a'):
     """Barra 100 % de varias partes [(etiqueta, valor, opacidad)] en el color de la persona; la etiqueta va dentro si cabe."""
     tot = sum(v for _, v, _ in partes) or 1
@@ -304,7 +331,8 @@ def s_participacion(o, cx):
          fila_split('Turnos que no son mínimos', pe['turnos_no_minimos']['A'], pe['turnos_no_minimos']['B']),
          fila_split(f'Turnos desarrollados (≥ {ct["umbral_desarrollado_palabras"]} palabras)', pe['turnos_desarrollados']['A'], pe['turnos_desarrollados']['B'],
                     nota=f'dirección: {ct["direccion_desarrollados"].replace("_", " ")}'),
-         fila_split('Días con mensajes', d[0] / (d[0] + d[1]) if sum(d) else None, fa=str(d[0]), fb=str(d[1]))]
+         fila_split('Días de calendario con mensajes', d[0] / (d[0] + d[1]) if sum(d) else None, fa=str(d[0]), fb=str(d[1]),
+                    nota='de 00:00 a 23:59; «Ritmo» y «Hábitos» cuentan el día desde las 05:00')]
     sens = ct.get('sensibilidad_desarrollados', {})
     ss = ' · '.join(f'umbral {k}: {pct(v["A"])} / {pct(v["B"])}' for k, v in sens.items())
     return card('Participación', f'<div class="text-xs mb-2">{cx.leyenda()} <span class="mute"> — cada barra reparte 100 % entre ambos</span></div>{"".join(f)}'
@@ -330,10 +358,10 @@ def s_evolucion(o, cx):
     chips = ''.join(f'<li class="mb-1">{E(k.replace("_", " "))}: {E(v["direccion"])} desde {E(v["desde"])} {etiqueta_chip(gl.get(k))}</li>' for k, v in cs)
     solo = ''.join(f'<li class="mb-1">{E(k.replace("_", " "))}: solo se detecta con la otra granularidad {etiqueta_chip(v)}</li>'
                    for k, v in gl.items() if not ev['cambios_sostenidos'][k].get('detectado'))
-    pausas = ''.join(f'<li class="mb-1">Chat parado: {E(z["desde"])} → {E(z["hasta"])} ({z["periodos"]} periodos). No es un cambio.</li>' for z in ev.get('pausas', []))
+    pausas = ''.join(f'<li class="mb-1">Sin mensajes: {E(z["desde"])} → {E(z["hasta"])} ({z["periodos"]} periodos). No es un cambio.</li>' for z in ev.get('pausas', []))
     ninguno = '' if (chips or solo or pausas) else '<div class="text-sm mute">Ninguno detectado.</div>'
-    cuerpo = (f'<div class="text-xs mb-1">{cx.leyenda()} <span class="mute">· periodos de un {g}; tenue = parcial, sombreado = pausa larga</span></div>'
-              f'<h3>Mensajes por periodo</h3>{barras_apiladas(keys, a, b, marcas)}'
+    cuerpo = (f'<div class="text-xs mb-1">{cx.leyenda()} <span class="mute">· periodos de un {g}; tenue = parcial, sombreado = pausa larga, gris = muy pocos mensajes para repartir</span></div>'
+              f'<h3>Mensajes por periodo</h3>{barras_apiladas(keys, a, b, marcas, totales=[r["mensajes"] for r in ps])}'
               f'<div class="grid md:grid-cols-2 gap-x-6"><div><h3>Parte que escribe {cx.a()}: <span class="mute" style="font-weight:400">línea continua = mensajes · discontinua = palabras</span></h3>{sh}</div>'
               f'<div><h3>Parte de {cx.a()}: <span class="mute" style="font-weight:400">continua = días que abre · discontinua = sesiones que cierra</span></h3>{ini}</div></div>'
               f'<h3>Mediana de espera dentro de la sesión</h3>{lat}'
@@ -347,20 +375,16 @@ def s_respuesta(o, cx):
     la = o['latencias']
     k = '6' if '6' in la else sorted(la)[0]
     per = la[k]['por_participante_que_interviene']
-    bins = [('mismo minuto', 'mismo_minuto', 1), ('≤ 1 min', 'hasta_1_min', .85), ('≤ 5 min', 'hasta_5_min', .7), ('≤ 15 min', 'hasta_15_min', .55), ('≤ 60 min', 'hasta_60_min', .4)]
     filas = []
     for X, c in (('A', 'ca'), ('B', 'cb')):
-        d = per[X]['distribucion']
-        partes = [(e, d.get(kk, 0) or 0, op) for e, kk, op in bins]
-        resto = max(0, 1 - sum(v for _, v, _ in partes))
-        partes.append(('> 60 min', resto, .2))
-        filas.append(f'<div class="py-2"><div class="text-sm mb-1"><span class="{c}">●</span> {E(corto(cx.n[X]))} <span class="mute text-xs">· mediana {minutos(per[X]["mediana_dentro"])} · p90 {minutos(per[X]["p90_dentro"])} · n={per[X]["n"]} {etiqueta_chip(per[X].get("suficiencia_de_datos"))}</span></div>{apilada_h(partes, "--a" if X == "A" else "--b")}</div>')
+        partes = tramos_latencia(per[X]['distribucion'])
+        filas.append(f'<div class="py-2"><div class="text-sm mb-1"><span class="{c}">●</span> {E(corto(cx.n[X]))} <span class="mute text-xs">· mediana {minutos(per[X]["mediana_dentro"])} · p90 {minutos(per[X]["p90_dentro"])} · n={per[X]["n"]} {etiqueta_chip(per[X].get("suficiencia_de_datos"))}</span></div>{apilada_h(partes, "--a" if X == "A" else "--b") if partes else "<div class=mute>sin esperas que medir</div>"}</div>')
     ent = ' · '.join(f'{E(corto(cx.n[X]))}: {minutos(per[X].get("mediana_entre_sin_pausas_largas"))} (n={per[X].get("n_entre_sin_pausas_largas", 0)})' for X in ('A', 'B'))
     pl = la[k]['pausas_largas']
-    pausas = f' · pausas largas (> {pl["umbral_dias"]} días): {pl["n"]}' + (f', máx. {pl["maxima_dias"]} d' if pl.get('maxima_dias') else '') if pl['n'] else ''
+    pausas = f' · esperas de más de {pl["umbral_dias"]} días entre una persona y la otra: {pl["n"]}' + (f', máx. {pl["maxima_dias"]} d' if pl.get('maxima_dias') else '') if pl['n'] else ''
     sens = la
     sens_txt = ' · '.join(f'hueco {h} h: ' + ' / '.join(minutos(sens[h]['por_participante_que_interviene'][X].get('mediana_entre_sin_pausas_largas') if 'mediana_entre_sin_pausas_largas' in sens[h]['por_participante_que_interviene'][X] else None) for X in ('A', 'B')) for h in sorted(sens, key=int))
-    return card('Tiempo de respuesta', f'<div class="text-xs mb-1 mute">Qué tan rápido escribe cada persona tras el turno de la otra (hueco de sesión {k} h).</div>{"".join(filas)}'
+    return card('Tiempo de respuesta', f'<div class="text-xs mb-1 mute">Qué tan rápido escribe cada persona tras el turno de la otra (hueco de sesión {k} h). La barra reparte TODAS las esperas (dentro y entre sesiones); la mediana y el p90 de cada nombre son solo dentro de la sesión.</div>{"".join(filas)}'
                 f'<div class="text-sm mt-1"><span class="mute">Al volver tras un hueco largo (entre sesiones):</span> {ent}{E(pausas)}</div>'
                 f'<details class="mt-1"><summary>Sensibilidad al hueco de sesión</summary><div class="text-xs mute mt-1">{E(sens_txt)} (A / B, mediana al volver)</div></details>')
 
@@ -406,14 +430,14 @@ def s_estilo(o, cx):
 def s_ritmo(o, cx):
     r = o['ritmo']
     se, co, fr = r['sesiones'], r['continuidad'], r['fragmentacion']
-    cierra = fila_split('Quién deja el último turno de una sesión sin respuesta', se['proporcion_cierra']['A'], se['proporcion_cierra']['B'],
+    cierra = fila_split('Quién envía el último mensaje de cada sesión (sin contar la última del chat)', se['proporcion_cierra']['A'], se['proporcion_cierra']['B'],
                         fa=f'{se["cierra"]["A"]} sesiones', fb=f'{se["cierra"]["B"]} sesiones')
     frag = fila_par('Turnos de un solo mensaje', fr['A']['proporcion_turnos_de_un_mensaje'], fr['B']['proporcion_turnos_de_un_mensaje']) + \
         fila_par('Mensajes por ráfaga (media)', fr['A']['mensajes_por_rafaga_media'], fr['B']['mensajes_por_rafaga_media'], fmt=lambda v: num(v, 2))
     kpi = lambda t, v: f'<div class="rounded-xl p-3" style="background:var(--bg);border:1px solid var(--line)"><div class="text-xs mute">{E(t)}</div><div class="text-lg font-semibold">{v}</div></div>'  # noqa: E731
     k = (kpi('Sesiones', f'{se["n"]} {etiqueta_chip(se.get("suficiencia_de_datos"))}') + kpi('Duración mediana', minutos(se['duracion_minutos_mediana']))
          + kpi('Mensajes por sesión', num(se['mensajes_por_sesion_mediana'], 0)) + kpi('Días activos', f'{pct(co["proporcion_dias_activos"])} <span class="text-xs mute">({co["dias_activos"]} de {co["dias_del_rango"]})</span>')
-         + kpi('Racha más larga', f'{co["racha_mas_larga_dias"]} días') + kpi('Pausa más larga', f'{co["pausa_mas_larga_dias"]} días')
+         + kpi('Racha más larga', f'{co["racha_mas_larga_dias"]} días') + kpi('Mayor tramo sin ningún mensaje', f'{co["pausa_mas_larga_dias"]} días')
          + kpi('Días en que escribe solo', f'<span class="ca">{co["dias_solo_uno"]["A"]}</span> · <span class="cb">{co["dias_solo_uno"]["B"]}</span>'))
     return card('Ritmo de la conversación', f'<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">{k}</div><div class="text-xs mb-1">{cx.leyenda()}</div>{cierra}<h3>Fragmentación</h3>{frag}'
                 f'<div class="mt-2 text-xs mute">{E(r["nota"])}</div>')

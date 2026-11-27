@@ -167,7 +167,7 @@ def resumen(out, gap=None):
         pr = p['proporciones']
         lines.append(f"  {lab[k]}: {v['mensajes']} mensajes ({_fmt(pr['mensajes'][k], True)}), {v['turnos']} turnos "
                      f"({_fmt(pr['turnos'][k], True)}), {v['palabras']} palabras ({_fmt(pr['palabras'][k], True)}), "
-                     f"{v['dias_con_mensajes']} días")
+                     f"{v['dias_con_mensajes']} días de calendario")
 
     tc = out['contenido_turnos']
     pe = tc['proporciones_entre_participantes']
@@ -201,7 +201,7 @@ def resumen(out, gap=None):
                      f"(n={ns}, {'suficiente' if ns >= 20 else 'insuficiente'})")
     pl = L['pausas_largas']
     if pl['n']:
-        lines.append(f"  pausas largas (> {pl['umbral_dias']} días, chat parado): {pl['n']}, máxima {pl['maxima_dias']} días; "
+        lines.append(f"  esperas de más de {pl['umbral_dias']} días entre una persona y la otra: {pl['n']}, máxima {pl['maxima_dias']} días; "
                      'retoma: ' + ', '.join(f'{lab[k]} {v}' for k, v in pl['por_participante_que_retoma'].items()))
     lines.append('  sensibilidad (mediana al volver, sin pausas largas, por hueco): ' + '; '.join(
         f"{h} h: " + ', '.join(f"{k} {_fmt(lat[h]['por_participante_que_interviene'][k]['mediana_entre_sin_pausas_largas'])}"
@@ -226,10 +226,10 @@ def resumen(out, gap=None):
               f"  sesiones: {se['n']} ({se['suficiencia_de_datos']}); duración mediana {_fmt(se['duracion_minutos_mediana'])} min "
               f"(p90 {_fmt(se['duracion_minutos_p90'])}), {_fmt(se['turnos_por_sesion_mediana'])} turnos y "
               f"{_fmt(se['mensajes_por_sesion_mediana'])} mensajes por sesión",
-              '  deja el último turno sin respuesta (cierra): ' + ' / '.join(
+              '  envía el último mensaje de la sesión (cierres): ' + ' / '.join(
                   f"{lab[k]} {v} ({_fmt(se['proporcion_cierra'][k], True)})" for k, v in se['cierra'].items()),
               f"  días: {co['dias_activos']} de {co['dias_del_rango']} ({_fmt(co['proporcion_dias_activos'], True)}); racha más "
-              f"larga {co['racha_mas_larga_dias']} días; racha al final {co['racha_al_final_dias']}; pausa más larga "
+              f"larga {co['racha_mas_larga_dias']} días; racha al final {co['racha_al_final_dias']}; mayor tramo sin mensajes "
               f"{co['pausa_mas_larga_dias']} días",
               f"  días en que escribe solo uno: " + ' / '.join(f"{lab[k]} {v}" for k, v in co['dias_solo_uno'].items())
               + f" (ambos: {co['dias_ambos']})"]
