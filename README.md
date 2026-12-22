@@ -109,3 +109,7 @@ tests/             Pruebas con pytest y fixtures
 data/synthetic/    Chats sintéticos de ejemplo
 docs/              Contrato, definiciones y reportes
 ```
+
+---
+
+Developed by [Hetor](https://hetor.dev)
